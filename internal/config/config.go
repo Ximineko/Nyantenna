@@ -106,8 +106,10 @@ type WebConfig struct {
 }
 
 type ServerConfig struct {
-	Port  string `mapstructure:"port"`
-	Debug bool   `mapstructure:"debug"`
+	Port        string `mapstructure:"port"`
+	Debug       bool   `mapstructure:"debug"`
+	TLSCertFile string `mapstructure:"tls_cert_file"`
+	TLSKeyFile  string `mapstructure:"tls_key_file"`
 }
 
 type ESIMSwitchConfig struct {

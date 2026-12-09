@@ -35,6 +35,17 @@ chmod +x ./nyantenna
 ssh -N -L 17575:127.0.0.1:7575 user@host
 ```
 
+**直接通过 HTTPS 访问（无需 SSH 隧道）：** 在 `config.yaml` 的 `server` 段填写服务器证书链和对应私钥的 PEM 文件路径，重启 Nyantenna：
+
+```yaml
+server:
+  port: "0.0.0.0:7575"
+  tls_cert_file: tls/server.crt
+  tls_key_file: tls/server.key
+```
+
+相对路径以 `config.yaml` 所在目录为准。两个字段都不填时使用 HTTP；只填一个、证书不可读或密钥不匹配时启动失败，不回退到 HTTP。配置成功后通过 `https://主机名或IP:7575/phone` 打开电话页，WebSocket 自动使用 WSS。证书的 SAN 必须包含访问时使用的域名或 IP。使用自建 CA 时，要在访问设备上信任它的**公开根证书**，不要分发私钥或把证书警告当作正常步骤。
+
 ### 3. 添加第一张卡
 
 打开 **设备 → 扫描**，选择模组或读卡器并添加。如果要使用网页电话，在设备操作菜单中选 **开启 VoWiFi**，等设备概览显示 IMS 已注册后，再进入电话页。纯读卡器没有蜂窝信号是正常现象，不代表 Wi-Fi Calling 离线。

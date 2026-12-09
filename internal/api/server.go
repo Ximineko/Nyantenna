@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
+	"crypto/tls"
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
@@ -14,6 +15,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -367,8 +369,28 @@ func (s *Server) Run() error {
 	s.httpSrvMu.Lock()
 	s.httpSrv = srv
 	s.httpSrvMu.Unlock()
-	logger.Info("启动 API 服务器", "port", s.cfg.Port)
-	return srv.ListenAndServe()
+	return s.serveHTTP(srv)
+}
+
+func (s *Server) serveHTTP(srv *http.Server) error {
+	cert, key := strings.TrimSpace(s.cfg.TLSCertFile), strings.TrimSpace(s.cfg.TLSKeyFile)
+	if cert == "" && key == "" {
+		logger.Info("启动 HTTP API 服务器", "addr", srv.Addr)
+		return srv.ListenAndServe()
+	}
+	if cert == "" || key == "" {
+		return errors.New("HTTPS 需要同时配置 server.tls_cert_file 和 server.tls_key_file")
+	}
+	dir := filepath.Dir(s.configPath)
+	if !filepath.IsAbs(cert) {
+		cert = filepath.Join(dir, cert)
+	}
+	if !filepath.IsAbs(key) {
+		key = filepath.Join(dir, key)
+	}
+	srv.TLSConfig = &tls.Config{MinVersion: tls.VersionTLS12}
+	logger.Info("启动 HTTPS API 服务器", "addr", srv.Addr)
+	return srv.ListenAndServeTLS(cert, key)
 }
 
 func (s *Server) Shutdown(ctx context.Context) error {

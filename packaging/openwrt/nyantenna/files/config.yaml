@@ -1,6 +1,9 @@
 server:
   debug: false
   port: 7575
+  # 同时填写 PEM 证书链和私钥路径后，此端口仅接受 HTTPS。相对路径以配置文件目录为准。
+  # tls_cert_file: tls/server.crt
+  # tls_key_file: tls/server.key
 
 web:
   username: admin
