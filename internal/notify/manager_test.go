@@ -2,15 +2,11 @@ package notify
 
 import (
 	"encoding/json"
-	"io"
-	"net/http"
-	"net/http/httptest"
 	"path/filepath"
 	"sync"
 	"testing"
 	"time"
 
-	"github.com/ximineko/nyantenna/internal/config"
 	"github.com/ximineko/nyantenna/pkg/logger"
 )
 
@@ -98,58 +94,6 @@ func waitUntil(t *testing.T, timeout time.Duration, cond func() bool) {
 	t.Fatalf("condition not met within %s", timeout)
 }
 
-func TestManagerNotifyEventsToWebhookWithTemplate(t *testing.T) {
-	var mu sync.Mutex
-	var payloads []webhookPayload
-
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		body, _ := io.ReadAll(r.Body)
-		var payload webhookPayload
-		_ = json.Unmarshal(body, &payload)
-		mu.Lock()
-		payloads = append(payloads, payload)
-		mu.Unlock()
-		w.WriteHeader(http.StatusOK)
-	}))
-	defer srv.Close()
-
-	wh, err := NewWebhookChannel(webhookConfigForTest(srv.URL, "[{{device_label}}] {{text}}"))
-	if err != nil {
-		t.Fatalf("NewWebhookChannel() error = %v", err)
-	}
-
-	m := &Manager{channels: []Channel{wh}}
-
-	ts := time.Date(2026, 4, 13, 12, 0, 0, 0, time.UTC)
-	m.NotifySMS("wwan0", "+8613800000000", "hello", ts)
-	m.NotifyIPRotated("wwan0", "1.1.1.1", "2.2.2.2", 2*time.Second)
-	m.NotifyRaw("raw message")
-
-	waitUntil(t, time.Second, func() bool {
-		mu.Lock()
-		defer mu.Unlock()
-		return len(payloads) == 3
-	})
-	mu.Lock()
-	defer mu.Unlock()
-	if len(payloads) != 3 {
-		t.Fatalf("payload count=%d, want=3", len(payloads))
-	}
-	byEvent := make(map[string]webhookPayload, len(payloads))
-	for _, payload := range payloads {
-		byEvent[payload.Event] = payload
-	}
-	if got := byEvent["sms_received"].Text; got != "[wwan0] 收到新短信 / 蜂窝\n设备  wwan0\n号码  +8613800000000\n时间  2026-04-13 12:00:00\n内容  hello" {
-		t.Fatalf("sms text=%q", got)
-	}
-	if got := byEvent["ip_rotated"].Meta.DeviceID; got != "wwan0" {
-		t.Fatalf("ip_rotated meta.device_id=%q", got)
-	}
-	if _, ok := byEvent["raw"]; !ok {
-		t.Fatal("raw event missing")
-	}
-}
-
 func TestManagerNotifyRawKeepsPlainChannelText(t *testing.T) {
 	capture := &captureChannel{}
 	m := &Manager{channels: []Channel{capture}}
@@ -227,15 +171,5 @@ func TestManagerNotifySMSWithSourceUsesProvidedSourceLabel(t *testing.T) {
 	}
 	if got := capture.LastContext().Event; got != "sms_received" {
 		t.Fatalf("event=%q, want sms_received", got)
-	}
-}
-
-func webhookConfigForTest(url, template string) config.WebhookConfig {
-	return config.WebhookConfig{
-		Enabled:      true,
-		URLs:         []string{url},
-		TimeoutMs:    5000,
-		RetryMax:     0,
-		TextTemplate: template,
 	}
 }

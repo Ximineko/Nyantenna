@@ -10,18 +10,9 @@ const {
   systemInfo,
   passwordForm,
   telegramForm,
-  feishuForm,
-  qqForm,
-  webhookSettings,
-  barkSettings,
-  emailForm,
-  pushplusForm,
   loadingSystemInfo,
   loadingNotifications,
   savingNotifications,
-  testingWebhook,
-  testingBark,
-  testingEmail,
   changingPassword
 } = storeToRefs(settings)
 
@@ -41,18 +32,17 @@ async function saveNotifications() {
   )
 }
 
-async function runTest(kind: 'webhook' | 'bark' | 'email') {
-  const fn = {
-    webhook: settings.testWebhookFromForm,
-    bark: settings.testBarkFromForm,
-    email: settings.testEmailFromForm
-  }[kind]
-  const result = await fn()
-  toast.add(
-    result?.ok === false
-      ? { title: '测试失败', description: String(result?.error?.message ?? ''), color: 'error' }
-      : { title: '测试消息已发送', color: 'success' }
-  )
+const testingTelegram = ref(false)
+async function testTelegram() {
+  testingTelegram.value = true
+  try {
+    const result = await systemService.testTelegram(settings.buildNotificationsPayload())
+    toast.add(result.ok
+      ? { title: '测试消息已发送，配置未保存', color: 'success' }
+      : { title: '发送测试失败', description: result.error.message, color: 'error' })
+  } finally {
+    testingTelegram.value = false
+  }
 }
 
 async function changePassword() {
@@ -73,41 +63,6 @@ const infoItems = computed(() => [
   { label: '运行时长', value: systemInfo.value?.uptime },
   { label: '部署方式', value: systemInfo.value?.deploy_mode }
 ].filter(i => i.value))
-
-/* 数组/映射类字段用多行文本编辑，读写两侧各转一次 */
-function linesToArray(text: string): string[] {
-  return text.split('\n').map(l => l.trim()).filter(Boolean)
-}
-
-const webhookUrlsText = computed(() => (webhookSettings.value.urls ?? []).join('\n'))
-const barkUrlsText = computed(() => (barkSettings.value.urls ?? []).join('\n'))
-
-const webhookHeadersText = computed(() =>
-  Object.entries(webhookSettings.value.headers ?? {}).map(([k, v]) => `${k}: ${v}`).join('\n'))
-
-function textToHeaders(text: string): Record<string, string> {
-  const out: Record<string, string> = {}
-  for (const line of text.split('\n')) {
-    const idx = line.indexOf(':')
-    if (idx <= 0) continue
-    const key = line.slice(0, idx).trim()
-    if (key) out[key] = line.slice(idx + 1).trim()
-  }
-  return out
-}
-
-const barkLevelItems = [
-  { label: '时效性 (timeSensitive)', value: 'timeSensitive' },
-  { label: '积极 (active)', value: 'active' },
-  { label: '被动 (passive)', value: 'passive' }
-]
-
-const pushplusChannelItems = [
-  { label: '微信 (wechat)', value: 'wechat' },
-  { label: 'Webhook (webhook)', value: 'webhook' },
-  { label: '企业微信 (cp)', value: 'cp' },
-  { label: '邮件 (mail)', value: 'mail' }
-]
 
 onMounted(() => {
   void settings.fetchSystemInfo()
@@ -159,7 +114,7 @@ onMounted(() => {
           <UButton
             icon="i-lucide-save"
             size="sm"
-            label="保存全部"
+            label="保存"
             :loading="savingNotifications"
             @click="saveNotifications"
           />
@@ -170,20 +125,7 @@ onMounted(() => {
           <USkeleton v-for="i in 4" :key="i" class="h-20 w-full" />
         </div>
 
-        <UAccordion
-          v-else
-          :items="[
-            { label: 'Telegram', icon: 'i-lucide-send', slot: 'telegram' },
-            { label: '飞书', icon: 'i-lucide-message-circle', slot: 'feishu' },
-            { label: 'QQ', icon: 'i-lucide-message-square', slot: 'qq' },
-            { label: 'Webhook', icon: 'i-lucide-webhook', slot: 'webhook' },
-            { label: 'Bark', icon: 'i-lucide-smartphone', slot: 'bark' },
-            { label: '邮件', icon: 'i-lucide-mail', slot: 'email' },
-            { label: 'PushPlus', icon: 'i-lucide-bell-ring', slot: 'pushplus' }
-          ]"
-        >
-          <template #telegram>
-            <div class="flex flex-col gap-3 pb-2">
+        <div v-else class="flex flex-col gap-3 py-4">
               <USwitch v-model="telegramForm.enabled" label="启用 Telegram 通知" />
               <UFormField label="Bot Token">
                 <UInput v-model="telegramForm.bot_token" type="password" class="w-full" />
@@ -192,7 +134,7 @@ onMounted(() => {
                 <UFormField label="Chat ID" help="接收通知的会话">
                   <UInputNumber v-model="telegramForm.chat_id" class="w-full" />
                 </UFormField>
-                <UFormField label="Admin ID" help="允许下发指令的管理员">
+                <UFormField label="Admin ID" help="群聊仅此用户可执行命令；留空时群聊只收通知，私聊本人可用。">
                   <UInputNumber v-model="telegramForm.admin_id" class="w-full" />
                 </UFormField>
               </div>
@@ -202,194 +144,12 @@ onMounted(() => {
               <UFormField label="代理" help="形如 socks5://127.0.0.1:1080，留空直连">
                 <UInput v-model="telegramForm.proxy" class="w-full font-mono" />
               </UFormField>
-            </div>
-          </template>
-
-          <template #feishu>
-            <div class="flex flex-col gap-3 pb-2">
-              <USwitch v-model="feishuForm.enabled" label="启用飞书通知" />
-              <div class="grid gap-3 sm:grid-cols-2">
-                <UFormField label="App ID">
-                  <UInput v-model="feishuForm.app_id" class="w-full font-mono" />
-                </UFormField>
-                <UFormField label="App Secret">
-                  <UInput v-model="feishuForm.app_secret" type="password" class="w-full" />
-                </UFormField>
-              </div>
-              <UFormField label="群 Chat ID" help="多个用英文逗号分隔">
-                <UInput v-model="feishuForm.chat_ids" placeholder="oc_xxx,oc_yyy" class="w-full font-mono" />
-              </UFormField>
-            </div>
-          </template>
-
-          <template #qq>
-            <div class="flex flex-col gap-3 pb-2">
-              <USwitch v-model="qqForm.enabled" label="启用 QQ 通知" />
-              <div class="grid gap-3 sm:grid-cols-2">
-                <UFormField label="App ID">
-                  <UInput v-model="qqForm.app_id" class="w-full font-mono" />
-                </UFormField>
-                <UFormField label="App Secret">
-                  <UInput v-model="qqForm.app_secret" type="password" class="w-full" />
-                </UFormField>
-              </div>
-              <UFormField label="群号" help="多个用英文逗号分隔">
-                <UInput v-model="qqForm.group_ids" class="w-full font-mono" />
-              </UFormField>
-              <UFormField label="私聊 ID" help="多个用英文逗号分隔">
-                <UInput v-model="qqForm.direct_ids" class="w-full font-mono" />
-              </UFormField>
-            </div>
-          </template>
-
-          <template #webhook>
-            <div class="flex flex-col gap-3 pb-2">
-              <USwitch v-model="webhookSettings.enabled" label="启用 Webhook" />
-              <UFormField label="回调地址" help="一行一个，可配置多个接收端">
-                <UTextarea
-                  :model-value="webhookUrlsText"
-                  :rows="2"
-                  autoresize
-                  :maxrows="6"
-                  placeholder="https://example.com/hook"
-                  class="w-full font-mono"
-                  @update:model-value="v => webhookSettings.urls = linesToArray(String(v))"
-                />
-              </UFormField>
-              <UFormField
-                label="签名密钥"
-                help="若配置，将通过请求头 X-Nyantenna-Signature 携带 HMAC-SHA256 签名"
-              >
-                <UInput v-model="webhookSettings.secret" type="password" class="w-full" />
-              </UFormField>
-              <div class="grid gap-3 sm:grid-cols-2">
-                <UFormField label="超时 (ms)">
-                  <UInputNumber v-model="webhookSettings.timeout_ms" :min="500" :max="60000" :step="500" class="w-full" />
-                </UFormField>
-                <UFormField label="最大重试次数">
-                  <UInputNumber v-model="webhookSettings.retry_max" :min="0" :max="10" class="w-full" />
-                </UFormField>
-              </div>
-              <UFormField label="文本模板" help="可用变量：{{device_label}}、{{text}}、{{sender}}">
-                <UInput v-model="webhookSettings.text_template" class="w-full font-mono" />
-              </UFormField>
-              <UFormField label="自定义请求头" help="每行 Name: Value；Content-Type 与签名头由系统接管，写了也会被忽略">
-                <UTextarea
-                  :model-value="webhookHeadersText"
-                  :rows="2"
-                  autoresize
-                  :maxrows="6"
-                  placeholder="X-Token: abc123"
-                  class="w-full font-mono"
-                  @update:model-value="v => webhookSettings.headers = textToHeaders(String(v))"
-                />
-              </UFormField>
               <div>
-                <UButton
-                  size="sm"
-                  variant="soft"
-                  icon="i-lucide-send"
-                  label="发送测试"
-                  :loading="testingWebhook"
-                  @click="runTest('webhook')"
-                />
+                <UButton label="发送测试消息" icon="i-lucide-send" variant="soft" :loading="testingTelegram"
+                  :disabled="!telegramForm.bot_token.trim() || !telegramForm.chat_id" @click="testTelegram" />
+                <p class="text-xs text-muted mt-1">使用当前表单发送一条消息，不保存配置，也不必先启用通知。</p>
               </div>
-            </div>
-          </template>
-
-          <template #bark>
-            <div class="flex flex-col gap-3 pb-2">
-              <USwitch v-model="barkSettings.enabled" label="启用 Bark" />
-              <UFormField label="推送地址" help="一行一个，形如 https://api.day.app/你的DeviceKey">
-                <UTextarea
-                  :model-value="barkUrlsText"
-                  :rows="2"
-                  autoresize
-                  :maxrows="6"
-                  placeholder="https://api.day.app/xxxxxxxx"
-                  class="w-full font-mono"
-                  @update:model-value="v => barkSettings.urls = linesToArray(String(v))"
-                />
-              </UFormField>
-              <div class="grid gap-3 sm:grid-cols-2">
-                <UFormField label="分组 (Group)" help="iOS 通知中心里的分组名">
-                  <UInput v-model="barkSettings.group" class="w-full" />
-                </UFormField>
-                <UFormField label="通知级别 (Level)" help="决定是否亮屏、是否穿透专注模式">
-                  <USelect v-model="barkSettings.level" :items="barkLevelItems" value-key="value" class="w-full" />
-                </UFormField>
-              </div>
-              <UFormField label="图标 URL" help="可选">
-                <UInput v-model="barkSettings.icon" class="w-full font-mono" />
-              </UFormField>
-              <div>
-                <UButton
-                  size="sm"
-                  variant="soft"
-                  icon="i-lucide-send"
-                  label="发送测试"
-                  :loading="testingBark"
-                  @click="runTest('bark')"
-                />
-              </div>
-            </div>
-          </template>
-
-          <template #email>
-            <div class="flex flex-col gap-3 pb-2">
-              <USwitch v-model="emailForm.enabled" label="启用邮件通知" />
-              <div class="grid gap-3 sm:grid-cols-2">
-                <UFormField label="SMTP 主机">
-                  <UInput v-model="emailForm.smtp_host" class="w-full" />
-                </UFormField>
-                <UFormField label="端口">
-                  <UInputNumber v-model="emailForm.smtp_port" :min="1" :max="65535" class="w-full" />
-                </UFormField>
-              </div>
-              <USwitch v-model="emailForm.use_ssl" label="使用 SSL/TLS" />
-              <div class="grid gap-3 sm:grid-cols-2">
-                <UFormField label="用户名">
-                  <UInput v-model="emailForm.username" class="w-full" />
-                </UFormField>
-                <UFormField label="密码">
-                  <UInput v-model="emailForm.password" type="password" class="w-full" />
-                </UFormField>
-              </div>
-              <UFormField label="发件地址">
-                <UInput v-model="emailForm.from_address" placeholder="bot@example.com" class="w-full" />
-              </UFormField>
-              <UFormField label="收件地址" help="多个用英文逗号分隔">
-                <UInput v-model="emailForm.to_addresses" placeholder="a@example.com,b@example.com" class="w-full" />
-              </UFormField>
-              <div>
-                <UButton
-                  size="sm"
-                  variant="soft"
-                  icon="i-lucide-send"
-                  label="发送测试"
-                  :loading="testingEmail"
-                  @click="runTest('email')"
-                />
-              </div>
-            </div>
-          </template>
-
-          <template #pushplus>
-            <div class="flex flex-col gap-3 pb-2">
-              <USwitch v-model="pushplusForm.enabled" label="启用 PushPlus" />
-              <UFormField label="Token">
-                <UInput v-model="pushplusForm.token" type="password" class="w-full" />
-              </UFormField>
-              <UFormField label="群组编码 (Topic)" help="留空则发给个人">
-                <UInput v-model="pushplusForm.topic" class="w-full font-mono" />
-              </UFormField>
-              <UFormField label="渠道 (Channel)">
-                <USelect v-model="pushplusForm.channel" :items="pushplusChannelItems" value-key="value" class="w-full" />
-              </UFormField>
-            </div>
-          </template>
-
-        </UAccordion>
+          </div>
         </div>
       </div>
     </template>

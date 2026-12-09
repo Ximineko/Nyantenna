@@ -150,6 +150,42 @@ func (w *Worker) ProjectDeviceStatus() modem.DeviceStatus {
 	return w.projectDeviceStatusLocked()
 }
 
+// SIMNetworkSnapshot contains the cached card identity and cellular registration.
+type SIMNetworkSnapshot struct {
+	ICCID, IMSI        string
+	CellularKnown      bool
+	CellularRegistered bool
+}
+
+func (w *Worker) SIMNetworkSnapshot() SIMNetworkSnapshot {
+	w.cacheMu.RLock()
+	defer w.cacheMu.RUnlock()
+	id := &w.state.Identity
+	if id.Phase == simIdentityPhaseTransitioning || id.Phase == simIdentityPhaseDegraded {
+		return SIMNetworkSnapshot{}
+	}
+	snapshot := SIMNetworkSnapshot{ICCID: id.ICCID, IMSI: id.IMSI}
+	if (snapshot.ICCID == "" && snapshot.IMSI == "") || resolvedBackendMode(w.Config) == backend.BackendPCSC ||
+		(w.Backend != nil && w.Backend.Mode() == backend.BackendPCSC) {
+		return snapshot
+	}
+	radio := &w.state.Runtime
+	if radio.OperatingMode != nil && isFlightOperatingMode(backend.OperatingMode(*radio.OperatingMode)) {
+		snapshot.CellularKnown = true
+		return snapshot
+	}
+	switch radio.RegStatus {
+	case 1, 5:
+		snapshot.CellularKnown = true
+		snapshot.CellularRegistered = true
+	case 0:
+		snapshot.CellularKnown = radio.RegStatusText != ""
+	case 2, 3:
+		snapshot.CellularKnown = true
+	}
+	return snapshot
+}
+
 func (w *Worker) BeginSIMIdentityTransition(targetICCID, reason string) uint64 {
 	if w == nil {
 		return 0

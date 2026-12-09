@@ -9,7 +9,8 @@ const colorMode = useColorMode()
 const nav = [[
   { label: '总览', icon: 'i-lucide-layout-dashboard', to: '/' },
   { label: '设备', icon: 'i-lucide-cpu', to: '/devices' },
-  { label: '短信', icon: 'i-lucide-message-square', to: '/sms' }
+  { label: '短信', icon: 'i-lucide-message-square', to: '/sms' },
+  { label: '电话', icon: 'i-lucide-phone', to: '/phone' }
 ], [
   { label: '代理', icon: 'i-lucide-globe', to: '/proxy' },
   { label: '日志', icon: 'i-lucide-scroll-text', to: '/logs' },

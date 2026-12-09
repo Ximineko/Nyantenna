@@ -139,7 +139,7 @@ devices:
 	}
 }
 
-func TestUpdateNotificationInFilePersistsQQ(t *testing.T) {
+func TestUpdateNotificationInFilePersistsTelegram(t *testing.T) {
 	path := writeTempConfig(t, `
 telegram:
   enabled: false
@@ -151,25 +151,7 @@ webhook:
   enabled: false
 `)
 
-	err := UpdateNotificationInFile(path,
-		TelegramConfig{},
-		FeishuConfig{},
-		QQConfig{
-			Enabled:   true,
-			AppID:     "app-id",
-			AppSecret: "secret",
-			GroupIDs:  "G123",
-			DirectIDs: "U456",
-		},
-		WebhookConfig{
-			Enabled:      true,
-			URLs:         []string{"https://example.com/webhook"},
-			TextTemplate: "{{device_label}} {{text}}",
-		},
-		BarkConfig{},
-		EmailConfig{},
-		PushplusConfig{},
-	)
+	err := UpdateNotificationInFile(path, TelegramConfig{Enabled: true, BotToken: "bot-token", ChatID: -12345})
 	if err != nil {
 		t.Fatalf("UpdateNotificationInFile() error = %v", err)
 	}
@@ -179,17 +161,7 @@ webhook:
 		t.Fatalf("ReadFile() error = %v", err)
 	}
 	text := string(raw)
-	for _, want := range []string{
-		"qq:",
-		"enabled: true",
-		"app_id: app-id",
-		"app_secret: secret",
-		"group_ids: G123",
-		"direct_ids: U456",
-		"text_template:",
-		"{{device_label}}",
-		"{{text}}",
-	} {
+	for _, want := range []string{"enabled: true", "bot_token: bot-token", "chat_id: -12345"} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("expected config to contain %q, got:\n%s", want, text)
 		}

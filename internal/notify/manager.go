@@ -76,78 +76,6 @@ func (m *Manager) initChannels(cfg *config.Config) error {
 		}
 	}
 
-	// 飞书渠道
-	if cfg.Feishu.Enabled {
-		fs, err := NewFeishuChannel(cfg.Feishu)
-		if err != nil {
-			logger.Error("初始化飞书渠道失败", "err", err)
-			return err
-		}
-		if fs != nil {
-			m.channels = append(m.channels, fs)
-		}
-	}
-
-	// QQ 渠道
-	if cfg.QQ.Enabled {
-		qq, err := NewQQChannel(cfg.QQ)
-		if err != nil {
-			logger.Error("初始化 QQ 渠道失败", "err", err)
-			return err
-		}
-		if qq != nil {
-			m.channels = append(m.channels, qq)
-		}
-	}
-
-	// Webhook 渠道
-	if cfg.Webhook.Enabled {
-		wh, err := NewWebhookChannel(cfg.Webhook)
-		if err != nil {
-			logger.Error("初始化 Webhook 渠道失败", "err", err)
-			return err
-		}
-		if wh != nil {
-			m.channels = append(m.channels, wh)
-		}
-	}
-
-	// Bark 渠道
-	if cfg.Bark.Enabled {
-		bk, err := NewBarkChannel(cfg.Bark)
-		if err != nil {
-			logger.Error("初始化 Bark 渠道失败", "err", err)
-			return err
-		}
-		if bk != nil {
-			m.channels = append(m.channels, bk)
-		}
-	}
-
-	// Email 渠道
-	if cfg.Email.Enabled {
-		em, err := NewEmailChannel(cfg.Email)
-		if err != nil {
-			logger.Error("初始化 Email 渠道失败", "err", err)
-			return err
-		}
-		if em != nil {
-			m.channels = append(m.channels, em)
-		}
-	}
-
-	// Pushplus 渠道
-	if cfg.Pushplus.Enabled {
-		pp, err := NewPushplusChannel(cfg.Pushplus)
-		if err != nil {
-			logger.Error("初始化 Pushplus 渠道失败", "err", err)
-			return err
-		}
-		if pp != nil {
-			m.channels = append(m.channels, pp)
-		}
-	}
-
 	// 向所有渠道注册命令
 	m.registerCommands()
 
@@ -157,6 +85,9 @@ func (m *Manager) initChannels(cfg *config.Config) error {
 	for _, ch := range m.channels {
 		ch := ch
 		go m.superviseChannel(ctx, ch)
+		if m.pool != nil {
+			go m.watchSIMNetwork(ctx, ch)
+		}
 	}
 
 	return nil
@@ -210,6 +141,8 @@ func (m *Manager) superviseChannel(ctx context.Context, ch Channel) {
 // registerCommands 向所有已启用渠道注册同一组命令处理器
 func (m *Manager) registerCommands() {
 	commands := map[string]CommandHandler{
+		"help":   m.handleCmdHelp,
+		"number": m.handleCmdNumber,
 		"send":   m.handleCmdSendSMS,
 		"status": m.handleCmdStatus,
 		"rotate": m.handleCmdRotate,

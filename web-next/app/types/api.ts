@@ -345,25 +345,6 @@ export type CardPolicy = {
   updated_at?: string
 }
 
-export type NotificationSettings = {
-  telegram: {
-    enabled: boolean
-    bot_token: string
-    chat_id: string
-  }
-  webhook: {
-    enabled: boolean
-    urls: string[]
-    secret: string
-  }
-  bark: {
-    enabled: boolean
-    urls: string[]
-    group: string
-    icon: string
-    level: string
-  }
-}
 
 // ============ 代理管理相关类型 ============
 export type ProxyMode = 'socks5' | 'http'

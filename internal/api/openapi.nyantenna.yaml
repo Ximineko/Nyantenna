@@ -467,92 +467,22 @@ paths:
         '500':
           $ref: '#/components/responses/ErrorMessage'
 
-  /settings/notifications/webhook/test:
+  /settings/notifications/telegram/test:
     post:
       tags: [settings]
-      summary: 使用当前 Webhook 配置发送测试通知（不落盘）
+      summary: 用表单中的 Telegram 配置发送一条测试消息
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/TestWebhookRequest'
+              $ref: '#/components/schemas/NotificationSettings'
       responses:
         '200':
-          description: 测试发送结果
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/TestWebhookResponse'
-        '400':
-          $ref: '#/components/responses/ErrorMessage'
-        '500':
-          $ref: '#/components/responses/ErrorMessage'
-
-  /settings/notifications/weixin/qr/start:
-    post:
-      tags: [settings]
-      summary: 开始微信二维码登录会话
-      requestBody:
-        required: false
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/StartWeixinQRRequest'
-      responses:
-        '200':
-          description: 二维码会话已创建
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/WeixinQRStartResponse'
+          description: 测试消息已发送，配置未保存
         '400':
           $ref: '#/components/responses/ErrorMessage'
         '502':
-          $ref: '#/components/responses/ErrorMessage'
-
-  /settings/notifications/weixin/qr/status:
-    get:
-      tags: [settings]
-      summary: 查询微信二维码会话状态
-      parameters:
-        - in: query
-          name: session_id
-          required: true
-          schema:
-            type: string
-      responses:
-        '200':
-          description: 二维码状态
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/WeixinQRStatusResponse'
-        '400':
-          $ref: '#/components/responses/ErrorMessage'
-        '404':
-          $ref: '#/components/responses/ErrorMessage'
-
-  /settings/notifications/weixin/qr/cancel:
-    post:
-      tags: [settings]
-      summary: 取消微信二维码会话
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CancelWeixinQRRequest'
-      responses:
-        '200':
-          description: 已取消
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/StatusResponse'
-        '400':
-          $ref: '#/components/responses/ErrorMessage'
-        '404':
           $ref: '#/components/responses/ErrorMessage'
 
   /settings/password:
@@ -2277,167 +2207,16 @@ components:
         proxy:
           type: string
 
-    FeishuSettings:
-      type: object
-      properties:
-        enabled:
-          type: boolean
-        app_id:
-          type: string
-        app_secret:
-          type: string
-        chat_ids:
-          type: array
-          items:
-            type: string
-
-    QQSettings:
-      type: object
-      properties:
-        enabled:
-          type: boolean
-        app_id:
-          type: string
-        app_secret:
-          type: string
-        group_ids:
-          type: string
-        direct_ids:
-          type: string
-
-    WebhookSettings:
-      type: object
-      properties:
-        enabled:
-          type: boolean
-        urls:
-          type: array
-          items:
-            type: string
-        secret:
-          type: string
-        timeout_ms:
-          type: integer
-        retry_max:
-          type: integer
-        text_template:
-          type: string
-
-    WeixinSettings:
-      type: object
-      properties:
-        enabled:
-          type: boolean
-        base_url:
-          type: string
-        allowed_user_ids:
-          type: array
-          items:
-            type: string
-
     NotificationSettings:
       type: object
+      required: [telegram]
       properties:
         telegram:
           $ref: '#/components/schemas/TelegramSettings'
-        feishu:
-          $ref: '#/components/schemas/FeishuSettings'
-        qq:
-          $ref: '#/components/schemas/QQSettings'
-        webhook:
-          $ref: '#/components/schemas/WebhookSettings'
-        weixin:
-          $ref: '#/components/schemas/WeixinSettings'
 
     UpdateNotificationSettingsRequest:
       allOf:
         - $ref: '#/components/schemas/NotificationSettings'
-
-    TestWebhookRequest:
-      type: object
-      required: [enabled, urls, timeout_ms, retry_max]
-      properties:
-        enabled:
-          type: boolean
-        urls:
-          type: array
-          items:
-            type: string
-        secret:
-          type: string
-        timeout_ms:
-          type: integer
-        retry_max:
-          type: integer
-        text_template:
-          type: string
-
-    TestWebhookResponse:
-      type: object
-      properties:
-        ok:
-          type: boolean
-        message:
-          type: string
-        failed_urls:
-          type: array
-          items:
-            type: string
-
-    StartWeixinQRRequest:
-      type: object
-      properties:
-        base_url:
-          type: string
-
-    CancelWeixinQRRequest:
-      type: object
-      required: [session_id]
-      properties:
-        session_id:
-          type: string
-
-    WeixinQRStartResponse:
-      type: object
-      properties:
-        session_id:
-          type: string
-        qr_token:
-          type: string
-        qr_url:
-          type: string
-        expires_at:
-          type: string
-          format: date-time
-        status:
-          type: string
-          enum: [wait, scaned, confirmed, expired, error]
-
-    WeixinQRStatusResponse:
-      type: object
-      properties:
-        session_id:
-          type: string
-        status:
-          type: string
-          enum: [wait, scaned, confirmed, expired, error]
-        qr_url:
-          type: string
-        expires_at:
-          type: string
-          format: date-time
-        applied:
-          type: boolean
-        apply_warning:
-          type: string
-        error:
-          type: string
-        bot_account_id:
-          type: string
-        bot_user_id:
-          type: string
-        base_url:
-          type: string
 
     ChangePasswordRequest:
       type: object

@@ -159,6 +159,7 @@ func Init(dbPath string) error {
 		&UpstreamProxy{},
 		&UpstreamProxyCountryRule{},
 		&SMS{},
+		&imsInboxPart{},
 		&SMSContact{},
 		&SMSDelivery{},
 		&SMSDeliveryPart{},

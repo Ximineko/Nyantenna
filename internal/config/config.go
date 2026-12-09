@@ -8,13 +8,12 @@ import (
 )
 
 const (
-	ESIMTransportAT            = "at"
-	ESIMTransportQMI           = "qmi"
-	ESIMTransportMBIM          = "mbim"
-	MBIMTransportAuto          = "auto"
-	MBIMTransportProxy         = "proxy"
-	MBIMTransportDirect        = "direct"
-	DefaultWebhookTextTemplate = "{{device_label}} {{text}}"
+	ESIMTransportAT     = "at"
+	ESIMTransportQMI    = "qmi"
+	ESIMTransportMBIM   = "mbim"
+	MBIMTransportAuto   = "auto"
+	MBIMTransportProxy  = "proxy"
+	MBIMTransportDirect = "direct"
 )
 
 func NormalizeESIMTransport(in string) string {
@@ -71,13 +70,6 @@ type Config struct {
 	Server   ServerConfig   `mapstructure:"server"`
 	Devices  []DeviceConfig `mapstructure:"devices"`
 	Telegram TelegramConfig `mapstructure:"telegram"`
-	Feishu   FeishuConfig   `mapstructure:"feishu"`
-	QQ       QQConfig       `mapstructure:"qq"`
-	Webhook  WebhookConfig  `mapstructure:"webhook"`
-
-	Bark     BarkConfig     `mapstructure:"bark"`
-	Email    EmailConfig    `mapstructure:"email"`
-	Pushplus PushplusConfig `mapstructure:"pushplus"`
 	Web      WebConfig      `mapstructure:"web"`
 	Proxy    ProxyConfig    `mapstructure:"proxy"`
 	VoWiFi   VoWiFiConfig   `mapstructure:"vowifi"`
@@ -181,65 +173,12 @@ type DeviceConfig struct {
 }
 
 type TelegramConfig struct {
-	Enabled  bool   `mapstructure:"enabled"`
-	BotToken string `mapstructure:"bot_token"`
-	ChatID   int64  `mapstructure:"chat_id"`
-	AdminID  int64  `mapstructure:"admin_id"`
-	BaseURL  string `mapstructure:"base_url"` // 反向代理地址 (例如 https://api.telegram.org/bot%s/%s)
-	Proxy    string `mapstructure:"proxy"`    // HTTP 代理地址 (例如 http://127.0.0.1:7890)
-}
-
-// FeishuConfig 飞书通知配置
-type FeishuConfig struct {
-	Enabled   bool     `mapstructure:"enabled"`
-	AppID     string   `mapstructure:"app_id"`     // 飞书开放平台应用 App ID
-	AppSecret string   `mapstructure:"app_secret"` // 飞书开放平台应用 App Secret
-	ChatIDs   []string `mapstructure:"chat_ids"`   // 飞书群聊 chat_id 列表
-	ChatID    string   `mapstructure:"chat_id"`    // 兼容旧配置：单个 chat_id
-}
-
-type QQConfig struct {
-	Enabled   bool   `mapstructure:"enabled"`
-	AppID     string `mapstructure:"app_id"`
-	AppSecret string `mapstructure:"app_secret"`
-	GroupIDs  string `mapstructure:"group_ids"`  // 逗号分隔的群组 OpenID
-	DirectIDs string `mapstructure:"direct_ids"` // 逗号分隔的私聊 OpenID
-}
-
-type WebhookConfig struct {
-	Enabled      bool              `mapstructure:"enabled"`
-	URLs         []string          `mapstructure:"urls"`
-	Secret       string            `mapstructure:"secret"`
-	TimeoutMs    int               `mapstructure:"timeout_ms"`
-	RetryMax     int               `mapstructure:"retry_max"`
-	TextTemplate string            `mapstructure:"text_template"`
-	Headers      map[string]string `mapstructure:"headers,omitempty" json:"headers,omitempty"`
-}
-
-type BarkConfig struct {
-	Enabled bool     `mapstructure:"enabled"`
-	URLs    []string `mapstructure:"urls"`
-	Group   string   `mapstructure:"group"`
-	Icon    string   `mapstructure:"icon"`
-	Level   string   `mapstructure:"level"`
-}
-
-type EmailConfig struct {
-	Enabled     bool     `mapstructure:"enabled"`
-	UseSSL      bool     `mapstructure:"use_ssl"`
-	SMTPHost    string   `mapstructure:"smtp_host"`
-	SMTPPort    int      `mapstructure:"smtp_port"`
-	Username    string   `mapstructure:"username"`
-	Password    string   `mapstructure:"password"`
-	FromAddress string   `mapstructure:"from_address"`
-	ToAddresses []string `mapstructure:"to_addresses"`
-}
-
-type PushplusConfig struct {
-	Enabled bool   `mapstructure:"enabled"`
-	Token   string `mapstructure:"token"`
-	Topic   string `mapstructure:"topic"`
-	Channel string `mapstructure:"channel"`
+	Enabled  bool   `mapstructure:"enabled" json:"enabled"`
+	BotToken string `mapstructure:"bot_token" json:"bot_token"`
+	ChatID   int64  `mapstructure:"chat_id" json:"chat_id"`
+	AdminID  int64  `mapstructure:"admin_id" json:"admin_id"`
+	BaseURL  string `mapstructure:"base_url" json:"base_url"` // 反向代理地址
+	Proxy    string `mapstructure:"proxy" json:"proxy"`       // HTTP 代理地址
 }
 
 func Load(path string) (*Config, error) {
@@ -248,16 +187,6 @@ func Load(path string) (*Config, error) {
 
 	// 默认值设置
 	viper.SetDefault("server.port", 7575)
-	viper.SetDefault("webhook.timeout_ms", 5000)
-	viper.SetDefault("webhook.retry_max", 3)
-	viper.SetDefault("webhook.text_template", DefaultWebhookTextTemplate)
-
-	viper.SetDefault("bark.enabled", false)
-	viper.SetDefault("bark.group", "nyantenna")
-	viper.SetDefault("bark.level", "active")
-	viper.SetDefault("email.enabled", false)
-	viper.SetDefault("email.use_ssl", false)
-	viper.SetDefault("pushplus.enabled", false)
 	viper.SetDefault("web.username", "admin")
 	viper.SetDefault("web.password", "admin")
 	viper.SetDefault("vowifi.enabled", false)
@@ -276,11 +205,6 @@ func Load(path string) (*Config, error) {
 	var cfg Config
 	if err := viper.Unmarshal(&cfg); err != nil {
 		return nil, fmt.Errorf("解析配置文件失败: %w", err)
-	}
-
-	// 兼容旧版单值配置: feishu.chat_id
-	if len(cfg.Feishu.ChatIDs) == 0 && strings.TrimSpace(cfg.Feishu.ChatID) != "" {
-		cfg.Feishu.ChatIDs = []string{strings.TrimSpace(cfg.Feishu.ChatID)}
 	}
 
 	// 兼容 server.port 格式 (例如: 7575 和 :7575)

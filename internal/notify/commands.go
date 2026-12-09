@@ -13,7 +13,7 @@ import (
 	"github.com/ximineko/nyantenna/internal/db"
 )
 
-// ---------- 通用命令 handler（TG 和飞书共用） ----------
+// ---------- Telegram 命令 ----------
 
 func switchProfileIndexLabel(idx int) string {
 	return fmt.Sprintf("%d.", idx)
@@ -46,6 +46,48 @@ func commandValidationBlock(title string, fields ...string) string {
 
 func switchAcceptedBlock(deviceID, profileName string) string {
 	return fmt.Sprintf("切换 eSIM / 已受理\n设备    %s\n目标    %s", strings.TrimSpace(deviceID), strings.TrimSpace(profileName))
+}
+
+func (m *Manager) handleCmdHelp(_ CommandContext, _ []string) string {
+	return `Nyantenna 命令
+/list — 列出设备
+/status <设备ID> — 设备状态
+/number [设备ID] — 本机号码（只有一台设备时可省略 ID）
+/sms [设备ID [对方号码]] — 最近 5 条收发短信
+/send <设备ID> <号码> <内容> — 发送短信
+/vocall <设备ID> <号码> [保持秒数] — 真实外拨测试
+/rotate [设备ID] — 切换蜂窝公网 IP
+/esim [设备ID] — 查看 eSIM 配置
+/switch <设备ID> <序号或ICCID> — 切换 eSIM 配置
+/help — 显示此菜单`
+}
+
+func (m *Manager) handleCmdNumber(_ CommandContext, args []string) string {
+	var id string
+	switch len(args) {
+	case 0:
+		workers := m.pool.GetAllWorkers()
+		if len(workers) == 1 {
+			id = workers[0].ID
+		}
+	case 1:
+		id = args[0]
+	}
+	if id == "" {
+		return commandUsageBlock("查询本机号码", "/number [设备ID]", "/number sim-reader")
+	}
+	w := m.pool.GetWorker(id)
+	if w == nil {
+		return commandFailureBlock("查询本机号码", id, "设备未找到")
+	}
+	number, err := db.GetPhoneNumberByIMSIOrICCID(w.GetIMSI(), w.CurrentICCID())
+	if err != nil {
+		return commandFailureBlock("查询本机号码", id, "无法读取本机号码")
+	}
+	if number == "" {
+		number = "尚未识别"
+	}
+	return fmt.Sprintf("设备    %s\n本机号码    %s", id, number)
 }
 
 // handleCmdSendSMS 处理 /send 命令
@@ -140,10 +182,14 @@ func formatVoWiFiDataplane(mode string) string {
 // handleCmdStatus 处理 /status 命令
 func (m *Manager) handleCmdStatus(cmdCtx CommandContext, args []string) string {
 	if len(args) == 0 {
-		if len(m.pool.GetAllWorkers()) == 0 {
+		workers := m.pool.GetAllWorkers()
+		if len(workers) == 0 {
 			return "设备状态 / 空\n结果    没有可用设备"
 		}
-		return "设备状态 / 用法\n用法    /status [设备ID]\n提示    如需查看总览请使用 /list"
+		if len(workers) != 1 {
+			return "设备状态 / 用法\n用法    /status [设备ID]\n提示    如需查看总览请使用 /list"
+		}
+		args = []string{workers[0].ID}
 	}
 
 	deviceID := args[0]
@@ -387,6 +433,9 @@ func (m *Manager) handleCmdSMSInbox(cmdCtx CommandContext, args []string) string
 	var smsList []db.SMS
 	var err error
 
+	if len(args) > 2 {
+		return commandUsageBlock("查询短信", "/sms [设备ID [对方号码]]", "/sms sim-reader +447700900123")
+	}
 	if len(args) > 0 {
 		deviceID = args[0]
 		worker := m.pool.GetWorker(deviceID)
@@ -394,12 +443,20 @@ func (m *Manager) handleCmdSMSInbox(cmdCtx CommandContext, args []string) string
 			return commandFailureBlock("短信列表", deviceID, "设备未找到")
 		}
 
-		imsi := worker.GetIMSI()
-		if imsi == "" {
-			return fmt.Sprintf("❌ 无法获取设备 %s 的 IMSI", deviceID)
+		iccid := worker.CurrentICCID()
+		if len(args) == 2 && iccid != "" {
+			smsList, err = db.GetSMSByICCIDAndPeer(iccid, args[1], limit, nil, 0)
+		} else {
+			imsi := worker.GetIMSI()
+			if imsi == "" {
+				return commandFailureBlock("短信列表", deviceID, "未识别到 SIM 卡")
+			}
+			if len(args) == 2 {
+				smsList, err = db.GetSMSByIMSIAndPeer(imsi, args[1], limit, nil, 0)
+			} else {
+				smsList, err = db.GetSMSByIMSI(imsi, limit)
+			}
 		}
-
-		smsList, err = db.GetSMSByIMSI(imsi, limit)
 	} else {
 		smsList, err = db.GetRecentSMS(limit)
 	}

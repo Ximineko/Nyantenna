@@ -23,65 +23,8 @@ export type TelegramSettings = {
   proxy: string
 }
 
-export type FeishuSettings = {
-  enabled: boolean
-  app_id: string
-  app_secret: string
-  chat_ids: string[]
-}
-
-export type QQSettings = {
-  enabled: boolean
-  app_id: string
-  app_secret: string
-  group_ids: string
-  direct_ids: string
-}
-
-export type WebhookSettings = {
-  enabled: boolean
-  urls: string[]
-  secret: string
-  timeout_ms: number
-  retry_max: number
-  text_template: string
-  headers: Record<string, string>
-}
-
-export type BarkSettings = {
-  enabled: boolean
-  urls: string[]
-  group: string
-  icon: string
-  level: string
-}
-
-export type EmailSettings = {
-  enabled: boolean
-  use_ssl: boolean
-  smtp_host: string
-  smtp_port: number
-  username: string
-  password: string
-  from_address: string
-  to_addresses: string[]
-}
-
-export type PushplusSettings = {
-  enabled: boolean
-  token: string
-  topic: string
-  channel: string
-}
-
 export type NotificationsSettingsResponse = {
   telegram?: Partial<TelegramSettings>
-  feishu?: Partial<FeishuSettings>
-  qq?: Partial<QQSettings>
-  email?: Partial<EmailSettings>
-  pushplus?: Partial<PushplusSettings>
-  webhook?: Partial<WebhookSettings>
-  bark?: Partial<BarkSettings>
 }
 
 export type SaveNotificationsPayload = {
@@ -93,102 +36,11 @@ export type SaveNotificationsPayload = {
     base_url: string
     proxy: string
   }
-  feishu: {
-    enabled: boolean
-    app_id: string
-    app_secret: string
-    chat_ids: string[]
-  }
-  qq: {
-    enabled: boolean
-    app_id: string
-    app_secret: string
-    group_ids: string
-    direct_ids: string
-  }
-  email: {
-    enabled: boolean
-    use_ssl: boolean
-    smtp_host: string
-    smtp_port: number
-    username: string
-    password: string
-    from_address: string
-    to_addresses: string[]
-  }
-  pushplus: {
-    enabled: boolean
-    token: string
-    topic: string
-    channel: string
-  }
-  webhook: {
-    enabled: boolean
-    urls: string[]
-    secret: string
-    timeout_ms: number
-    retry_max: number
-    text_template: string
-    headers?: Record<string, string>
-  }
-  bark: {
-    enabled: boolean
-    urls: string[]
-    group: string
-    icon: string
-    level: string
-  }
 }
 
 export type SaveNotificationsResponse = {
   applied?: boolean
   warning?: string
-}
-
-export type TestWebhookPayload = {
-  enabled: boolean
-  urls: string[]
-  secret: string
-  timeout_ms: number
-  retry_max: number
-  text_template: string
-  headers?: Record<string, string>
-}
-
-export type TestWebhookResponse = {
-  ok: boolean
-  message: string
-  failed_urls?: string[]
-}
-
-export type TestBarkPayload = {
-  enabled: boolean
-  urls: string[]
-  group: string
-  icon: string
-  level: string
-}
-
-export type TestBarkResponse = {
-  ok: boolean
-  message: string
-  failed_urls?: string[]
-}
-
-export type TestEmailPayload = {
-  enabled: boolean
-  use_ssl: boolean
-  smtp_host: string
-  smtp_port: number
-  username: string
-  password: string
-  from_address: string
-  to_addresses: string[]
-}
-
-export type TestEmailResponse = {
-  ok: boolean
-  message: string
 }
 
 export const systemService = {
@@ -210,6 +62,12 @@ export const systemService = {
       return (res.data || {}) as NotificationsSettingsResponse
     })
   },
+  testTelegram(payload: SaveNotificationsPayload) {
+    return callService(async () => {
+      await api.post('/settings/notifications/telegram/test', payload, { timeout: 15000 })
+      return true
+    })
+  },
   saveNotifications(payload: SaveNotificationsPayload) {
     return callService(async () => {
       const res = await api.put<SaveNotificationsResponse>('/settings/notifications', payload)
@@ -219,22 +77,4 @@ export const systemService = {
       }
     })
   },
-  testWebhook(payload: TestWebhookPayload) {
-    return callService(async () => {
-      const res = await api.post<TestWebhookResponse>('/settings/notifications/webhook/test', payload)
-      return res.data
-    })
-  },
-  testBark(payload: TestBarkPayload) {
-    return callService(async () => {
-      const res = await api.post<TestBarkResponse>('/settings/notifications/bark/test', payload)
-      return res.data
-    })
-  },
-  testEmail(payload: TestEmailPayload) {
-    return callService(async () => {
-      const res = await api.post<TestEmailResponse>('/settings/notifications/email/test', payload)
-      return res.data
-    })
-  }
 }

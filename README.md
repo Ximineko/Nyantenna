@@ -24,8 +24,16 @@
 | 短信中心 | 短信收发、会话与联系人管理、USSD 交互，消息落库可查 |
 | eSIM 管理 | 直接管理 eUICC：Profile 下载（SM-DP+）、启用/停用、重命名、删除 |
 | 代理引擎 | 内建 SOCKS5 / HTTP，基于 `SO_BINDTODEVICE` 按设备网卡绑定出站流量 |
-| 通知推送 | Telegram、Email、PushPlus、Bark、飞书、QQ 等 |
+| 通知推送 | Telegram |
 | 多架构构建 | amd64 / arm64 / arm7 跨平台编译 |
+
+### Telegram 通知
+
+在「设置 → 通知」填写 Bot Token 和 Chat ID 后，点击「发送测试消息」即可验证当前表单，配置保存后才用于正式通知。
+发送 `/help` 查看命令，`/number sim-reader` 查询本机号码，`/sms sim-reader +447700900123` 查询与指定号码的最近 5 条收发短信。对方号码用短信会话中显示的格式。
+群聊可接收通知，填写 Admin ID 后该用户才可执行命令。私聊留空时允许会话本人执行命令。
+发送 `/start` 或 `/help` 可打开交互菜单，直接查询设备列表、设备状态、本机号码和最近短信。菜单使用 Telegram Rich Markdown 正文按钮，较旧的 Bot API 使用消息下方的按钮。多设备时，可用 `/status <设备ID>` 或 `/number <设备ID>` 指定设备。
+Telegram 按 SIM 卡推送蜂窝有信号、蜂窝没信号、Wi-Fi Calling 在线和离线通知。首次确认状态及后续变化各发一次。蜂窝状态以运营商网络注册为准，纯 PC/SC 读卡器仅推送 Wi-Fi Calling 状态。
 
 ### PC/SC 读卡器设备
 
@@ -40,6 +48,12 @@ CGO_ENABLED=1 go build -tags "with_utls nomsgpack pcsc" ./cmd/nyantenna   # 启�
 ```
 
 运行前需安装并启动 `pcscd` 与 CCID 驱动。
+
+VoWiFi 状态里的 `ims_ready` 是 IMS 已注册，`sms_ready` 表示当前隧道、注册和本地短信接收器都已就绪，不保证运营商已经投递。收件时，SIP `200 OK` 回应的是请求本身；Nyantenna 另在 SQLite 提交短信或长短信分段后才向 SMSC 回 RP-ACK。写入失败则回临时 RP-ERROR，允许网络重投。分段和去重记录保留最多七天（下一次收件时清理）。
+
+排查异常重注册时，查看 `IMS REGISTER attempt` 的 `reason`：`binding_refresh` 是绑定续期，`options_ping_failed` 是连续 OPTIONS 保活失败后的恢复。比对入站 SIP `MESSAGE`、短信中心时间和数据库 `created_at` 可以区分下行延迟与本机处理延迟。
+
+排查来电直进语音信箱：比较 `IMS REGISTER sent`（`security_verify=true`）的 `contact_port` 和 `IMS 入站通道就绪` 的 `port_us`。受保护 REGISTER 的 Contact 必须公布 UE 服务端口；它不是发 REGISTER 的 `port_uc`（[3GPP TS 24.229，Rel-16，PDF 第 106 页](https://www.etsi.org/deliver/etsi_ts/124200_124299/124229/16.16.00_60/ts_124229v161600p.pdf#page=106)）。重注册若重新协商服务端口，已启用的接收监听须随之更新。注册成功或端口一致都不能替代真实来电、接听和双向音频验证。
 
 ## 技术栈
 

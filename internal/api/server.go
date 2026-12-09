@@ -77,6 +77,7 @@ type Server struct {
 	proxyRepo   repo.ProxyInstanceRepository
 	proxySyncMu sync.Mutex
 	voiceGW     *voicehost.Gateway
+	phoneSlots  chan struct{}
 	notifyMgr   *notify.Manager
 	websheets   *vwebsheet.Broker
 
@@ -115,6 +116,7 @@ func New(cfg *config.Config, pool *device.Pool, fs http.FileSystem, proxyMgr *se
 		proxyMgr:      proxyMgr,
 		voiceGW:       voiceGW,
 		notifyMgr:     notifyMgr,
+		phoneSlots:    make(chan struct{}, 16),
 		proxyRepo:     repo.NewDBRepo(),
 		websheets:     vwebsheet.New(vwebsheet.Config{BasePath: "/api/websheets"}),
 		loginAttempts: make(map[string]loginAttempt),
@@ -246,6 +248,7 @@ func (s *Server) newRouter() *gin.Engine {
 	api.GET("/docs", s.handleAPIDocs)
 	api.GET("/docs/assets/*filepath", s.handleDocsAsset)
 	api.POST("/auth/login", s.handleLogin)
+	api.GET("/webphone/session", s.handleWebPhone) // browser authenticates its first WebSocket frame
 	api.POST("/rotateip", s.handleRotate)
 	api.OPTIONS("/logs/stream", s.handleLogStreamOptions)
 	s.registerWebsheetRoutes(api)
@@ -274,9 +277,7 @@ func (s *Server) newRouter() *gin.Engine {
 		// ===== 系统设置 =====
 		api.GET("/settings/notifications", s.handleGetNotificationSettings)    // 获取通知设置
 		api.PUT("/settings/notifications", s.handleUpdateNotificationSettings) // 更新通知设置
-		api.POST("/settings/notifications/webhook/test", s.handleTestWebhookNotification)
-		api.POST("/settings/notifications/bark/test", s.handleTestBarkNotification)
-		api.POST("/settings/notifications/email/test", s.handleTestEmailNotification)
+		api.POST("/settings/notifications/telegram/test", s.handleTestTelegram)
 		api.POST("/settings/password", s.handleChangePassword) // 修改登录密码
 		api.GET("/system/info", s.handleSystemInfo)            // 获取系统运行与版本信息
 
