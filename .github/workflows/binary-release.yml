@@ -250,7 +250,8 @@ jobs:
             sudo apt-get "${apt_opts[@]}" install -y --no-install-recommends libpcsclite-dev
             exit 0
           fi
-          sudo apt-get "${apt_opts[@]}" install -y --no-install-recommends "$CROSS_PKG"
+          # cgo needs the target glibc headers and startup objects, not just GCC.
+          sudo apt-get "${apt_opts[@]}" install -y --no-install-recommends "$CROSS_PKG" "libc6-dev-${DEB_ARCH}-cross"
 
           # Download, don't install: foreign and native packages need not share a version.
           sysroot="$RUNNER_TEMP/pcsc-sysroot"
