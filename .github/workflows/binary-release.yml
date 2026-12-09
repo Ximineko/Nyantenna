@@ -182,11 +182,10 @@ jobs:
           retention-days: 3
 
   build-pcsc:
-    # PC/SC 需要 cgo。统一在 x86 runner 上交叉编译：
-    # 通过 dpkg multiarch 装目标架构的 libpcsclite，再指定交叉 gcc 与 pkg-config 路径。
+    # 原生安装交叉 gcc；目标架构的 PC/SC 库仅解包到独立 sysroot。
     name: 构建 ${{ matrix.artifact_arch }} (PC/SC)
     needs: frontend
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     environment: Nyantenna
     strategy:
       fail-fast: false
@@ -233,8 +232,7 @@ jobs:
           go-version-file: nyantenna/go.mod
           cache-dependency-path: nyantenna/go.sum
 
-      # ebfe/scard 用 `#cgo pkg-config: libpcsclite` 链接，交叉编译时必须装上
-      # 目标架构的 libpcsclite 开发包，并把 pkg-config 指向该架构的 .pc 目录。
+      # scard 使用 pkg-config 查找目标架构的 PC/SC 头文件和库。
       - name: 安装 PC/SC 开发库
         env:
           DEB_ARCH: ${{ matrix.deb_arch }}
@@ -242,41 +240,29 @@ jobs:
           CROSS_PKG: ${{ matrix.cross_pkg }}
         run: |
           set -euo pipefail
-          if [ -z "${TRIPLET}" ]; then
-            sudo apt-get update -qq
-            sudo apt-get install -y -qq libpcsclite-dev
+          . /etc/os-release
+          sources="$RUNNER_TEMP/pcsc-apt.list"
+          printf 'deb [arch=amd64 signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] https://archive.ubuntu.com/ubuntu %s main universe\n' \
+            "$VERSION_CODENAME" "$VERSION_CODENAME-updates" "$VERSION_CODENAME-security" > "$sources"
+          apt_opts=(-o "Dir::Etc::sourcelist=$sources" -o 'Dir::Etc::sourceparts=-' -o APT::Update::Error-Mode=any)
+          sudo apt-get "${apt_opts[@]}" update -qq
+          if [ -z "$TRIPLET" ]; then
+            sudo apt-get "${apt_opts[@]}" install -y --no-install-recommends libpcsclite-dev
             exit 0
           fi
+          sudo apt-get "${apt_opts[@]}" install -y --no-install-recommends "$CROSS_PKG"
 
-          sudo dpkg --add-architecture "${DEB_ARCH}"
-
-          # 所有既有源都必须限定 amd64。archive.ubuntu.com 不含 arm 包，
-          # runner 镜像自带的第三方源（microsoft / docker / gh-cli 等）同样只有 amd64；
-          # 不限定的话 apt update 会对每个 arm 索引报 404，整条命令随之失败。
-          for f in /etc/apt/sources.list /etc/apt/sources.list.d/*.list; do
-            [ -e "$f" ] || continue
-            sudo sed -i -E 's|^deb +(\[[^]]*\] *)?|deb [arch=amd64] |' "$f"
-          done
-          for f in /etc/apt/sources.list.d/*.sources; do
-            [ -e "$f" ] || continue
-            grep -q '^Architectures:' "$f" || sudo sed -i '/^Types: deb/a Architectures: amd64' "$f"
-          done
-
-          # arm 包在 ports.ubuntu.com
-          CODENAME="$(. /etc/os-release && echo "${VERSION_CODENAME}")"
-          sudo tee "/etc/apt/sources.list.d/ports-${DEB_ARCH}.sources" >/dev/null <<EOF
-          Types: deb
-          URIs: http://ports.ubuntu.com/ubuntu-ports
-          Suites: ${CODENAME} ${CODENAME}-updates ${CODENAME}-security
-          Components: main universe
-          Architectures: ${DEB_ARCH}
-          Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
-          EOF
-
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq "${CROSS_PKG}" "libpcsclite-dev:${DEB_ARCH}"
-          test -f "/usr/lib/${TRIPLET}/pkgconfig/libpcsclite.pc"
-          echo "✓ ${DEB_ARCH} 的 libpcsclite 与 ${CROSS_PKG} 已就位"
+          # Download, don't install: foreign and native packages need not share a version.
+          sysroot="$RUNNER_TEMP/pcsc-sysroot"
+          mkdir -p "$sysroot" "$RUNNER_TEMP/pcsc-debs" "$RUNNER_TEMP/pcsc-lists/partial"
+          cd "$RUNNER_TEMP/pcsc-debs"
+          printf 'deb [arch=%s signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] https://ports.ubuntu.com/ubuntu-ports %s main universe\n' \
+            "$DEB_ARCH" "$VERSION_CODENAME" "$DEB_ARCH" "$VERSION_CODENAME-updates" "$DEB_ARCH" "$VERSION_CODENAME-security" > "$sources"
+          apt_opts+=(-o "APT::Architecture=$DEB_ARCH" -o "Dir::State::lists=$RUNNER_TEMP/pcsc-lists")
+          apt-get "${apt_opts[@]}" update -qq
+          apt-get "${apt_opts[@]}" download "libpcsclite-dev:$DEB_ARCH" "libpcsclite1:$DEB_ARCH"
+          for deb in ./*.deb; do dpkg-deb -x "$deb" "$sysroot"; done
+          test -f "$sysroot/usr/lib/$TRIPLET/pkgconfig/libpcsclite.pc"
 
       - name: 配置私有模块拉取
         env:
@@ -336,9 +322,9 @@ jobs:
           export GOARCH="${{ matrix.goarch }}" GOARM="${{ matrix.goarm }}"
           if [ -n "${TRIPLET}" ]; then
             export CC="${TRIPLET}-gcc"
-            # 用 LIBDIR 而非 PATH：前者会替换默认搜索路径，
-            # 避免 pkg-config 回落到宿主 amd64 的 .pc 而链出错架构的库。
-            export PKG_CONFIG_LIBDIR="/usr/lib/${TRIPLET}/pkgconfig"
+            export PKG_CONFIG_SYSROOT_DIR="$RUNNER_TEMP/pcsc-sysroot"
+            export PKG_CONFIG_LIBDIR="$PKG_CONFIG_SYSROOT_DIR/usr/lib/$TRIPLET/pkgconfig"
+            pkg-config --cflags --libs libpcsclite
           fi
           go build -trimpath -buildvcs=false -tags "with_utls nomsgpack pcsc" \
             -ldflags "-s -w -X '${LDFLAGS_PKG}.Version=${{ steps.vars.outputs.version }}+pcsc' -X '${LDFLAGS_PKG}.BuildTime=${{ steps.vars.outputs.buildtime }}'" \
