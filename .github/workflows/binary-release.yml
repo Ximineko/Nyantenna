@@ -399,15 +399,17 @@ jobs:
           go-version-file: nyantenna/go.mod
           cache-dependency-path: nyantenna/go.sum
 
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
       - name: 安装 zig 与 meson
         run: |
           set -euo pipefail
           curl -fsSL "https://ziglang.org/download/${ZIG_VERSION}/zig-x86_64-linux-${ZIG_VERSION}.tar.xz" -o /tmp/zig.tar.xz
           sudo mkdir -p /opt/zig && sudo tar xf /tmp/zig.tar.xz -C /opt/zig --strip-components=1
           /opt/zig/zig version
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq ninja-build python3-pip
-          pipx install meson || pip3 install --break-system-packages meson
+          python -m pip install meson ninja
           meson --version
 
       # 只编客户端静态库；守护进程用 OpenWrt 自带的 pcscd，故 libusb/udev 全部关掉。
